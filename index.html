@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amer Karim Lab Data Analyzer</title>
+<style>
+:root{--ink:#12212e;--muted:#5b7085;--line:#d7e0e8;--bg:#f6f9fb;--accent:#0b6f9c}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+header{background:var(--ink);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:1.25rem}
+header p{margin:4px 0 0;color:#b9cddc;font-size:.9rem}
+main{max-width:920px;margin:0 auto;padding:18px}
+section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:1.05rem}
+label{display:block;font-weight:600;font-size:.92rem;margin-bottom:4px}
+textarea,input{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfdfe}
+textarea{min-height:88px;resize:vertical;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,Consolas,monospace}
+input{direction:ltr;text-align:left}
+.hint{color:var(--muted);font-size:.82rem;margin:4px 0 8px}
+button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+button.ghost{background:#eaf2f7;color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:.92rem;margin-top:10px}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right}
+td.num{font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left}
+.err{color:#a3231b;font-weight:600;margin-top:8px}
+.chart{margin-top:12px;background:#fbfdfe;border:1px solid var(--line);border-radius:8px;padding:6px}
+footer{color:var(--muted);font-size:.82rem;text-align:center;padding:8px 0 24px}
+</style>
+<header>
+  <h1>Amer Karim Lab Data Analyzer</h1>
+  <p>حساب المتوسط والانحراف المعياري والخطأ، وأفضل خط مستقيم لبيانات التجربة</p>
+</header>
+<main>
+<section>
+  <h2>1) قياسات متكررة</h2>
+  <label for="m">القياسات</label>
+  <p class="hint">افصل بين القيم بمسافة أو سطر جديد. الفاصلة العشرية مقبولة: 1,5 = 1.5</p>
+  <textarea id="m">4.21 4.19 4.24 4.20 4.23 4.18</textarea>
+  <p style="margin-top:10px"><button onclick="runStats()">احسب الإحصاء</button></p>
+  <div id="sout"></div>
+</section>
+
+<section>
+  <h2>2) بيانات (x , y) وأفضل خط</h2>
+  <label for="xy">كل سطر: x ثم y</label>
+  <p class="hint">مثال لتحقيق هوك: القوة (N) ثم الاستطالة (m)</p>
+  <textarea id="xy" style="min-height:120px">0 0.000
+1 0.021
+2 0.041
+3 0.062
+4 0.080
+5 0.101</textarea>
+  <p style="margin-top:10px"><button onclick="runFit()">احسب الميل والتقاطع</button>
+     <button class="ghost" onclick="demo()">مثال</button></p>
+  <div id="fout"></div>
+</section>
+<footer>أداة طالب غير رسمية، من إعداد Amer Karim</footer>
+</main>
+<script src="lib.js"></script>
+<script>
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function row(k,v,u){return '<tr><th>'+k+'</th><td class="num">'+v+(u?' '+u:'')+'</td></tr>'}
+function runStats(){
+  var box=document.getElementById('sout');
+  try{
+    var xs=LabCore.parseNumbers(document.getElementById('m').value);
+    var s=LabCore.stats(xs);
+    var h='<table>'+row('عدد القياسات (n)',s.n)+row('المجموع',LabCore.sigFig(s.sum,6))
+      +row('المتوسط',LabCore.sigFig(s.mean,5))
+      +row('الوسيط',LabCore.sigFig(s.median,5))
+      +row('أصغر قيمة',LabCore.sigFig(s.min,5))+row('أكبر قيمة',LabCore.sigFig(s.max,5))
+      +row('المدى',LabCore.sigFig(s.range,4))
+      +row('الانحراف المعياري s',LabCore.sigFig(s.sd,4))
+      +row('الخطأ المعياري s/√n',LabCore.sigFig(s.sem,4))
+      +row('الخطأ الموسّع U (k=2)',LabCore.sigFig(s.expanded,4))
+      +row('الخطأ النسبي',s.relPct==null?'—':LabCore.sigFig(s.relPct,3),'%')
+      +'</table><p class="hint">النتيجة: '+(s.n>1?'('+LabCore.sigFig(s.mean,5)+' ± '+LabCore.sigFig(s.expanded,3)+')':'قياس واحد، مفيش انحراف')+'</p>';
+    box.innerHTML=h;
+  }catch(e){box.innerHTML='<p class="err">خطأ: '+esc(e.message)+'</p>'}
+}
+function runFit(){
+  var box=document.getElementById('fout');
+  try{
+    var p=LabCore.parsePairs(document.getElementById('xy').value);
+    var f=LabCore.linreg(p.xs,p.ys);
+    var h='<table>'+row('عدد النقاط (n)',f.n)
+      +row('الميل b',LabCore.sigFig(f.slope,5))
+      +row('خطأ الميل',LabCore.sigFig(f.slopeSe,3))
+      +row('التقاطع a',LabCore.sigFig(f.intercept,5))
+      +row('خطأ التقاطع',LabCore.sigFig(f.interceptSe,3))
+      +row('R²',LabCore.sigFig(f.r2,4))
+      +'</table><p class="hint">المعادلة: y = '+LabCore.sigFig(f.slope,5)+' x '+(f.intercept<0?'−':'+')+' '+LabCore.sigFig(Math.abs(f.intercept),4)+'</p>'
+      +chart(p.xs,p.ys,f);
+    box.innerHTML=h;
+  }catch(e){box.innerHTML='<p class="err">خطأ: '+esc(e.message)+'</p>'}
+}
+function chart(xs,ys,f){
+  var W=760,H=320,pad=44;
+  var x0=Math.min.apply(null,xs),x1=Math.max.apply(null,xs);
+  var y0=Math.min.apply(null,ys),y1=Math.max.apply(null,ys);
+  if(x1===x0){x1=x0+1}if(y1===y0){y1=y0+1}
+  var sx=(W-2*pad)/(x1-x0), sy=(H-2*pad)/(y1-y0);
+  var px=function(x){return pad+(x-x0)*sx}, py=function(y){return H-pad-(y-y0)*sy};
+  var s='<svg class="chart" viewBox="0 0 '+W+' '+H+'" width="100%" height="'+H+'" role="img" aria-label="scatter plot with best fit line">';
+  s+='<line x1="'+pad+'" y1="'+(H-pad)+'" x2="'+(W-pad)+'" y2="'+(H-pad)+'" stroke="#9fb3c4"/>';
+  s+='<line x1="'+pad+'" y1="'+pad+'" x2="'+pad+'" y2="'+(H-pad)+'" stroke="#9fb3c4"/>';
+  s+='<line x1="'+px(x0)+'" y1="'+py(f.slope*x0+f.intercept)+'" x2="'+px(x1)+'" y2="'+py(f.slope*x1+f.intercept)+'" stroke="#0b6f9c" stroke-width="2"/>';
+  for(var i=0;i<xs.length;i++){s+='<circle cx="'+px(xs[i]).toFixed(1)+'" cy="'+py(ys[i]).toFixed(1)+'" r="4" fill="#e0592a"/>'}
+  s+='<text x="'+(W-pad)+'" y="'+(H-pad+22)+'" text-anchor="end" font-size="13" fill="#5b7085">x = '+LabCore.sigFig(x1,4)+'</text>';
+  s+='<text x="'+pad+'" y="'+(pad-14)+'" font-size="13" fill="#5b7085">y = '+LabCore.sigFig(y1,4)+'</text>';
+  return s+'</svg>';
+}
+function demo(){
+  document.getElementById('m').value='9.81 9.78 9.83 9.79 9.82 9.80 9.84 9.77';
+  document.getElementById('xy').value='0 0.000\n1 0.021\n2 0.041\n3 0.062\n4 0.080\n5 0.101';
+  runStats();runFit();
+}
+runStats();runFit();
+</script>
+</html>
